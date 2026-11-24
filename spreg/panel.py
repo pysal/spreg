@@ -1182,7 +1182,7 @@ class BaseGM_ErrorRE(RegressionPropsY):
 
         Xi_a = sps.diags([(sig_v * sig_v) / (T - 1), sig_1 * sig_1])
         if full_weights:
-            Tau = self._get_Tau(w.sparse, trace_w2)
+            Tau = _get_Tau(w.sparse, trace_w2)
         else:
             Tau = sps.identity(3)
         Xi = sps.kron(Xi_a, Tau)
@@ -1223,14 +1223,14 @@ class BaseGM_ErrorRE(RegressionPropsY):
         i       : integer
                     0 if Q0, 1 if Q1
         trace_w2    : float
-                    trace of WW. Computed in 1st step and saved for step 2.
+                    trace of W'W. Computed in 1st step and saved for step 2.
         Returns
         -------
         moments     : list
                     List of two arrays corresponding to the matrices 'G' and
                     'g', respectively.
         trace_w2    : float
-                    trace of WW. Computed in 1st step and saved for step 2.
+                    trace of W'W. Computed in 1st step and saved for step 2.
         """
         N = ws.shape[0]
         T = u.shape[0] // N
@@ -1322,29 +1322,31 @@ class BaseGM_ErrorRE(RegressionPropsY):
 
         return [G, g], trace_w2
 
-    def _get_Tau(self, ws, trace_w2):
-        """
-        Computes Tau as in :cite:`KKP2007`.
-        ...
 
-        Parameters
-        ----------
-        ws          : Sparse matrix
-                    Spatial weights sparse matrix
-        trace_w2    : float
-                    trace of WW. Computed in 1st step of _moments_kkp
-        """
-        N = ws.shape[0]
-        T12 = 2 * trace_w2
-        wtw = ws.T.dot(ws)
-        T22 = 2 * wtw.power(2).sum()
-        wtpw = ws.T + ws
-        T23 = wtw.multiply(wtpw).sum()
-        d_wwpwtw = ws.multiply(ws.T).sum(0) + wtw.diagonal()
-        T33 = d_wwpwtw.sum()
-        Tau = np.array([[2 * N, T12, 0], [T12, T22, T23], [0, T23, T33]]) / N
-        return Tau
-    
+def _get_Tau(ws, trace_w2):
+    """
+    Computes Tau, the matrix T_W in :cite:`KKP2007`.
+    ...
+
+    Parameters
+    ----------
+    ws          : Sparse matrix
+                  Spatial weights sparse matrix
+    trace_w2    : float
+                  trace of W'W. Computed in 1st step of _moments_kkp
+    """
+    N = ws.shape[0]
+    T12 = 2 * trace_w2
+    wtw = ws.T.dot(ws)
+    T22 = 2 * wtw.power(2).sum()
+    wtpw = ws.T + ws
+    T23 = wtw.multiply(wtpw).sum()
+    d_wwpwtw = ws.multiply(ws.T).sum(0) + wtw.diagonal()
+    T33 = d_wwpwtw.sum()
+    Tau = np.array([[2 * N, T12, 0], [T12, T22, T23], [0, T23, T33]]) / N
+    return Tau
+
+
 class GM_ErrorRE(BaseGM_ErrorRE, REGI.Regimes_Frame):
 
     '''

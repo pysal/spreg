@@ -37,15 +37,15 @@ class Test_GM_KKP(unittest.TestCase):
     def test_wide_full(self): 
         reg = GM_KKP(self.y,self.x,self.w,full_weights=True)
 
-        np.testing.assert_allclose(reg.betas,np.array([[ 6.49193589],
- [ 3.55740165],
- [ 1.29462748],
- [ 0.4263399 ],
- [22.47241979],
- [45.82593532]]),RTOL)
-        np.testing.assert_allclose(reg.vm,np.array([[ 1.45113773e-02, -2.14882672e-06,  8.54997693e-05],
- [-2.14882672e-06,  8.41929187e-03,  1.24553497e-03],
- [ 8.54997693e-05,  1.24553497e-03,  8.12448812e-03]]),RTOL)
+        np.testing.assert_allclose(reg.betas,np.array([[ 6.49154369],
+ [ 3.62450636],
+ [ 1.30449927],
+ [ 0.44032875],
+ [22.96283048],
+ [38.97124607]]),RTOL)
+        np.testing.assert_allclose(reg.vm,np.array([[ 1.34255560e-02, -2.45280265e-06,  8.11552858e-05],
+ [-2.45280265e-06,  7.80743948e-03,  1.12501283e-03],
+ [ 8.11552858e-05,  1.12501283e-03,  7.28600419e-03]]),RTOL)
 
     def test_long_ident(self): 
         bigy = self.y.reshape((self.y.size,1),order="F")

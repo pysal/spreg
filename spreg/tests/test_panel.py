@@ -146,7 +146,7 @@ class TestPanel(unittest.TestCase):
         t23 = np.trace(WtW @ (W.T + W)) / N
         t33 = np.trace(W @ W + WtW) / N
         expected_Tau = np.array([[2, t12, 0], [t12, t22, t23], [0, t23, t33]])
-        Tau = PANEL.BaseGM_ErrorRE._get_Tau(None, ws, ws.power(2).sum())
+        Tau = PANEL._get_Tau(ws, ws.power(2).sum())
         np.testing.assert_allclose(Tau, expected_Tau, rtol=1e-10)
 
     def test_ML_ErrorFE(self):
