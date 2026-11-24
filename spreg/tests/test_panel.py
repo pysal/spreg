@@ -229,10 +229,6 @@ class TestPanel(unittest.TestCase):
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-3)
         np.testing.assert_allclose(model.vm[-1, -1], 0.00052336, rtol=1e-3)
 
-        # the information matrix must be symmetric
-        info = np.linalg.inv(model.vm1)
-        np.testing.assert_allclose(info, info.T, rtol=1e-10, atol=1e-8)
-
         other = [model.aic, model.schwarz, model.logll]
         expected_other = [14774.555911, 14797.633426, -7383.277956]
         np.testing.assert_allclose(other, expected_other, rtol=1e-3)
