@@ -1,6 +1,9 @@
 import unittest
+import warnings
+from types import SimpleNamespace
 import libpysal
 import numpy as np
+from scipy import stats
 import geopandas as gpd
 from spreg.diagnostics_panel import panel_LMlag, panel_LMerror, panel_rLMlag
 from spreg.diagnostics_panel import panel_rLMerror, panel_Hausman
@@ -8,6 +11,49 @@ from spreg.panel_fe import Panel_FE_Lag
 from spreg.panel_re import Panel_RE_Lag
 from spreg.panel import ML_LagFE, ML_LagRE
 from libpysal.common import RTOL
+
+
+def _lag_models(var_fe, var_re):
+    """FE and RE lag fits with chosen covariances of (beta, rho).
+
+    FE betas are (beta, rho) = (1, 0.5) and RE betas (const, beta, rho, phi)
+    are zero, so d = (1, 0.5). RE vm also holds const and phi.
+    """
+    fe = SimpleNamespace(rho=0.5, betas=np.array([[1.0], [0.5]]), vm=np.asarray(var_fe))
+    re_vm = np.diag([9.0, 0.0, 0.0, 9.0])
+    re_vm[1:-1, 1:-1] = var_re
+    re = SimpleNamespace(rho=0.0, betas=np.zeros((4, 1)), vm=re_vm)
+    return fe, re
+
+
+class Test_Panel_Hausman_Checks(unittest.TestCase):
+    def test_positive_definite(self):
+        fe, re = _lag_models(np.diag([1.0, 1.0]), np.diag([0.5, 0.5]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            h, p = panel_Hausman(fe, re)
+        # d' diag(0.5, 0.5)^-1 d = 2 * (1 + 0.25)
+        np.testing.assert_allclose(h, 2.5)
+
+    def test_beta_only(self):
+        fe, re = _lag_models(np.diag([1.0, 1.0]), np.diag([0.5, 0.5]))
+        h, p = panel_Hausman(fe, re, sp_lag=False)
+        # only beta: d = 1, variance 0.5, one degree of freedom
+        np.testing.assert_allclose([h, p], [2.0, stats.chi2.sf(2.0, 1)])
+
+    def test_not_positive_definite(self):
+        # the difference diag(0.5, -0.5) is indefinite, but h = 2 - 0.5 > 0
+        fe, re = _lag_models(np.diag([1.0, 0.5]), np.diag([0.5, 1.0]))
+        with self.assertWarnsRegex(UserWarning, "not positive definite"):
+            h, p = panel_Hausman(fe, re)
+        np.testing.assert_allclose(h, 1.5)
+
+    def test_singular(self):
+        fe, re = _lag_models(np.diag([1.0, 1.0]), np.diag([1.0, 1.0]))
+        with self.assertWarnsRegex(UserWarning, "singular"):
+            h, p = panel_Hausman(fe, re)
+        self.assertTrue(np.isnan(h) and np.isnan(p))
+
 
 class Test_Panel_Diagnostics(unittest.TestCase):
     def setUp(self):
@@ -44,7 +90,7 @@ class Test_Panel_Diagnostics(unittest.TestCase):
         re_lag = Panel_RE_Lag(self.y, self.x, self.w)
 #        re_error = Panel_RE_Error(self.y, self.x, self.w)
         Hlag = panel_Hausman(fe_lag, re_lag)
-        exp = np.array([67.26822586935438, 1.6407966665540482e-14])
+        exp = np.array([67.41108183738245, 1.5292559082982917e-14])
         np.testing.assert_allclose(Hlag, exp, RTOL)
 #        Herror = panel_Hausman(fe_error, re_error)
 #        exp = np.array([-84.38351088621853, 1.0])
@@ -54,7 +100,7 @@ class Test_Panel_Diagnostics(unittest.TestCase):
         fe_lag = ML_LagFE(self.y, self.x, self.w)
         re_lag = ML_LagRE(self.y, self.x, self.w)
         Hlag = panel_Hausman(fe_lag, re_lag)
-        exp = np.array([67.26822703188164, 1.640790543222799e-14])
+        exp = np.array([67.40993815016137, 1.530118042531614e-14])
         np.testing.assert_allclose(Hlag, exp, RTOL)
 
 
