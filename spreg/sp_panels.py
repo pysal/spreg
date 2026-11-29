@@ -22,6 +22,7 @@ from .utils import optim_moments, RegressionPropsY, get_spFilter, spdot, set_war
 from . import user_output as USER
 from . import summary_output as SUMMARY
 from . import regimes as REGI
+from .panel import _get_Tau
 
 # import warnings
 
@@ -401,14 +402,14 @@ def _moments_kkp(ws, u, i, trace_w2=None):
     i       : integer
                   0 if Q0, 1 if Q1
     trace_w2    : float
-                  trace of WW. Computed in 1st step and saved for step 2.
+                  trace of W'W. Computed in 1st step and saved for step 2.
     Returns
     -------
     moments     : list
                   List of two arrays corresponding to the matrices 'G' and
                   'g', respectively.
     trace_w2    : float
-                  trace of WW. Computed in 1st step and saved for step 2.
+                  trace of W'W. Computed in 1st step and saved for step 2.
     """
     N = ws.shape[0]
     T = u.shape[0] // N
@@ -448,30 +449,6 @@ def _moments_kkp(ws, u, i, trace_w2=None):
     g3 = np.dot(u.T, Qub).item()
     g = np.array([[g1, g2, g3]]).T / (N * (T - 1) ** (1 - i))
     return [G, g], trace_w2
-
-
-def _get_Tau(ws, trace_w2):
-    """
-    Computes Tau as in :cite:`KKP2007`.
-    ...
-
-    Parameters
-    ----------
-    ws          : Sparse matrix
-                  Spatial weights sparse matrix
-    trace_w2    : float
-                  trace of WW. Computed in 1st step of _moments_kkp
-    """
-    N = ws.shape[0]
-    T12 = 2 * trace_w2 / N
-    wtw = ws.T.dot(ws)
-    T22 = wtw.power(2).sum()
-    wtpw = ws.T + ws
-    T23 = wtw.multiply(wtpw).sum()
-    d_wwpwtw = ws.multiply(ws.T).sum(0) + wtw.diagonal()
-    T33 = d_wwpwtw.sum()
-    Tau = np.array([[2 * N, T12, 0], [T12, T22, T23], [0, T23, T33]]) / N
-    return Tau
 
 
 def _get_panel_data(y, x, w, name_y, name_x):
