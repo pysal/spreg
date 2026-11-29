@@ -6,6 +6,7 @@ __author__ = "Wei Kang weikang9009@gmail.com, \
               Pedro Amaral pedroamaral@cedeplar.ufmg.br, \
               Pablo Estrada pabloestradace@gmail.com"
 
+import warnings
 import numpy as np
 import numpy.linalg as la
 import pandas as pd
@@ -222,12 +223,46 @@ def panel_Hausman(panel_fe, panel_re, sp_lag=True):
     else:
         raise Exception("Only same spatial interaction allowed")
 
-    # H = d' [Var(b_FE) - Var(b_RE)]^{-1} d, with df = number of compared coefficients
+    h, pval, warn = _hausman_stat(d, var_fe, var_re)
+    if warn is not None:
+        warnings.warn(warn, stacklevel=2)
+    return (h, pval)
+
+
+def _hausman_stat(d, var_fe, var_re):
+    """
+    Hausman statistic H = d' [Var(b_FE) - Var(b_RE)]^{-1} d, with df equal to
+    the number of compared coefficients.
+
+    The difference of the covariances is positive semidefinite only
+    asymptotically (Hausman 1978), so it is checked here.
+
+    Returns
+    -------
+    h, pval, warn : the statistic, its p-value and a warning message, which
+                    is None when the difference is positive definite. When
+                    the difference is singular, h and pval are NaN.
+    """
     vard = var_fe - var_re
-    vardi = la.inv(vard)
-    h = spdot(d.T, spdot(vardi, d))
+    try:
+        h = (d.T @ la.solve(vard, d)).item()
+    except la.LinAlgError:
+        return (
+            np.nan,
+            np.nan,
+            "Var(b_FE) - Var(b_RE) is singular, so the Hausman test could not "
+            "be computed.",
+        )
     pval = chisqprob(h, d.shape[0])
-    return (h[0][0], pval[0][0])
+    warn = None
+    # an indefinite difference can still give a positive h, so check the
+    # smallest eigenvalue rather than the sign of h
+    if la.eigvalsh((vard + vard.T) / 2).min() <= 0:
+        warn = (
+            "Var(b_FE) - Var(b_RE) is not positive definite, so the Hausman "
+            "statistic is not reliable."
+        )
+    return h, pval, warn
 
 def BSK_tests(reg, w, which="all", GM_BSK=False):
     """

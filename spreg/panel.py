@@ -8,7 +8,7 @@ from scipy.linalg import cho_factor, cho_solve
 from libpysal.weights import WSP
 from .error_sp_het import BaseGM_Error_Het
 from .ml_error import BaseML_Error
-from .diagnostics_panel import BSK_tests
+from .diagnostics_panel import BSK_tests, _hausman_stat
 from .utils import RegressionPropsY, RegressionPropsVM, set_warn, optim_moments, get_spFilter, spdot, inverse_prod
 from .sputils import spdot, spfill_diagonal, spinv
 from .ols import BaseOLS
@@ -643,16 +643,11 @@ class PanelRE(RegressionPropsY, RegressionPropsVM):
             var_re_sub = self.vm[np.ix_(valid_cols, valid_cols)]
             
             b_diff = beta_fe - beta_re_sub
-            v_diff = var_fe - var_re_sub
-            
-            try:
-                h_stat = b_diff.T @ np.linalg.inv(v_diff) @ b_diff
-                self.hausman_stat = h_stat[0, 0]
-                self.hausman_p = 1 - stats.chi2.cdf(self.hausman_stat, df=self.hausman_df)
-            except np.linalg.LinAlgError:
-                self.hausman_stat = np.nan
-                self.hausman_p = np.nan
-                set_warn(self, "Hausman test failed (matrix inversion error).")
+            self.hausman_stat, self.hausman_p, warn = _hausman_stat(
+                b_diff, var_fe, var_re_sub
+            )
+            if warn is not None:
+                set_warn(self, warn)
         else:
             self.hausman_stat = np.nan
             self.hausman_p = np.nan
