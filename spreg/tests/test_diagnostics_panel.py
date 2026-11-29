@@ -44,7 +44,7 @@ class Test_Panel_Diagnostics(unittest.TestCase):
         re_lag = Panel_RE_Lag(self.y, self.x, self.w)
 #        re_error = Panel_RE_Error(self.y, self.x, self.w)
         Hlag = panel_Hausman(fe_lag, re_lag)
-        exp = np.array([67.26822586935438, 1.6407966665540482e-14])
+        exp = np.array([67.41108183738245, 1.5292559082982917e-14])
         np.testing.assert_allclose(Hlag, exp, RTOL)
 #        Herror = panel_Hausman(fe_error, re_error)
 #        exp = np.array([-84.38351088621853, 1.0])
@@ -54,7 +54,7 @@ class Test_Panel_Diagnostics(unittest.TestCase):
         fe_lag = ML_LagFE(self.y, self.x, self.w)
         re_lag = ML_LagRE(self.y, self.x, self.w)
         Hlag = panel_Hausman(fe_lag, re_lag)
-        exp = np.array([67.26822703188164, 1.640790543222799e-14])
+        exp = np.array([67.40993815016137, 1.530118042531614e-14])
         np.testing.assert_allclose(Hlag, exp, RTOL)
 
 

@@ -210,13 +210,20 @@ def panel_Hausman(panel_fe, panel_re, sp_lag=True):
     """
     if hasattr(panel_fe, "rho") & hasattr(panel_re, "rho"):
         d = panel_fe.betas - panel_re.betas[1:-1]
+        # rho is not orthogonal to sigma2 (and phi), so take the (beta, rho)
+        # block of the full inverse information matrix, not varb
+        var_fe = panel_fe.vm
+        var_re = panel_re.vm[1:-1, 1:-1]
     elif hasattr(panel_fe, "lam") & hasattr(panel_re, "lam"):
         d = panel_fe.betas[0:-1] - panel_re.betas[1:-2]
+        # beta is orthogonal to lambda and sigma2, so varb is already marginal
+        var_fe = panel_fe.varb
+        var_re = panel_re.varb[1:, 1:]
     else:
         raise Exception("Only same spatial interaction allowed")
 
     # H = d' [Var(b_FE) - Var(b_RE)]^{-1} d, with df = number of compared coefficients
-    vard = panel_fe.varb - panel_re.varb[1:, 1:]
+    vard = var_fe - var_re
     vardi = la.inv(vard)
     h = spdot(d.T, spdot(vardi, d))
     pval = chisqprob(h, d.shape[0])
