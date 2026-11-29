@@ -202,7 +202,8 @@ def panel_Hausman(panel_fe, panel_re, sp_lag=True):
     panel_re     : panel_re
                    Instance from a random effects panel spatial regression
     sp_lag       : boolean
-                   if True, calculate Hausman test for spatial lag model.
+                   Only used with spatial lag models. If True (default),
+                   compare beta and rho; if False, compare only beta.
 
     Returns
     -------
@@ -215,6 +216,8 @@ def panel_Hausman(panel_fe, panel_re, sp_lag=True):
         # block of the full inverse information matrix, not varb
         var_fe = panel_fe.vm
         var_re = panel_re.vm[1:-1, 1:-1]
+        if not sp_lag:
+            d, var_fe, var_re = d[:-1], var_fe[:-1, :-1], var_re[:-1, :-1]
     elif hasattr(panel_fe, "lam") & hasattr(panel_re, "lam"):
         d = panel_fe.betas[0:-1] - panel_re.betas[1:-2]
         # beta is orthogonal to lambda and sigma2, so varb is already marginal

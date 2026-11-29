@@ -3,6 +3,7 @@ import warnings
 from types import SimpleNamespace
 import libpysal
 import numpy as np
+from scipy import stats
 import geopandas as gpd
 from spreg.diagnostics_panel import panel_LMlag, panel_LMerror, panel_rLMlag
 from spreg.diagnostics_panel import panel_rLMerror, panel_Hausman
@@ -33,6 +34,12 @@ class Test_Panel_Hausman_Checks(unittest.TestCase):
             h, p = panel_Hausman(fe, re)
         # d' diag(0.5, 0.5)^-1 d = 2 * (1 + 0.25)
         np.testing.assert_allclose(h, 2.5)
+
+    def test_beta_only(self):
+        fe, re = _lag_models(np.diag([1.0, 1.0]), np.diag([0.5, 0.5]))
+        h, p = panel_Hausman(fe, re, sp_lag=False)
+        # only beta: d = 1, variance 0.5, one degree of freedom
+        np.testing.assert_allclose([h, p], [2.0, stats.chi2.sf(2.0, 1)])
 
     def test_not_positive_definite(self):
         # the difference diag(0.5, -0.5) is indefinite, but h = 2 - 0.5 > 0
