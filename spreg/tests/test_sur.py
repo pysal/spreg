@@ -2,6 +2,7 @@ import unittest
 import numpy as np
 from spreg.sur_utils import sur_dictxy, sur_dictZ
 from spreg.sur import SUR, ThreeSLS
+from spreg.ols import OLS
 import libpysal
 import geopandas as gpd
 from libpysal.common import RTOL
@@ -589,6 +590,39 @@ class Test_SUR(unittest.TestCase):
                 (0.0070481637293965593, 1, 0.93309352797583178),
             ],
             RTOL,
+        )
+
+    def test_surLMlag(self):
+        # When cross-equation residuals are orthogonal (diagonal Sigma),
+        # SUR LM-lag must equal the sum of single-equation OLS LM-lag tests.
+        rng = np.random.default_rng(42)
+        w_lat = libpysal.weights.lat2W(10, 10)
+        w_lat.transform = "r"
+        n = w_lat.n
+        x1 = np.column_stack([np.ones(n), rng.standard_normal((n, 2))])
+        x2 = np.column_stack([np.ones(n), rng.standard_normal((n, 2))])
+        e1 = rng.standard_normal((n, 1))
+        e1 = e1 - x1 @ np.linalg.lstsq(x1, e1, rcond=None)[0]
+        z2 = np.hstack([x2, e1])
+        e2 = rng.standard_normal((n, 1))
+        e2 = e2 - z2 @ np.linalg.lstsq(z2, e2, rcond=None)[0]
+        y1 = x1 @ np.array([[1.0], [2.0], [-1.0]]) + e1
+        y2 = x2 @ np.array([[-0.5], [1.5], [0.8]]) + 2.0 * e2
+
+        ols1 = OLS(y1, x1[:, 1:], w=w_lat, spat_diag=True)
+        ols2 = OLS(y2, x2[:, 1:], w=w_lat, spat_diag=True)
+        sur_diag = SUR({0: y1, 1: y2}, {0: x1, 1: x2}, w=w_lat, spat_diag=True)
+        np.testing.assert_allclose(sur_diag.sig[0, 1], 0.0, atol=1e-12)
+        np.testing.assert_allclose(
+            sur_diag.lmlagtest[0], ols1.lm_lag[0] + ols2.lm_lag[0], rtol=RTOL
+        )
+
+        # NCOVR 2-equation example from SUR docstring (non-diagonal Sigma)
+        y_var0 = ["HR80", "HR90"]
+        x_var0 = [["PS80", "UE80"], ["PS90", "UE90"]]
+        reg = SUR(y_var0, x_var0, df=self.db, w=self.w, spat_diag=True)
+        np.testing.assert_allclose(
+            reg.lmlagtest, (1275.8211830241435, 2, 9.098088534207575e-278), RTOL
         )
 
     # """
