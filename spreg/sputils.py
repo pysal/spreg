@@ -260,6 +260,35 @@ def spinv(a):
     return ai
 
 
+def _spatial_filter_traces(w, coefficient, block_size=32):
+    """Return tr(B), tr(B²), and tr(BᵀB) for B = W (I - coefficient W)⁻¹."""
+    a = -coefficient * w
+    spfill_diagonal(a, 1.0)
+    if not SP.issparse(w):
+        b = w @ la.inv(a)
+        return np.trace(b), np.trace(b @ b), np.trace(b.T @ b)
+
+    # A sparse spatial filter can have a dense inverse. Factor A once and
+    # form only the columns of B and B.T that contribute to each block.
+    lu = SPla.splu(a.tocsc())
+    w = w.tocsr()
+    n = w.shape[0]
+    tr1 = tr2 = tr3 = 0.0
+    for start in range(0, n, block_size):
+        stop = min(start + block_size, n)
+        cols = np.arange(stop - start)
+        rows = start + cols
+        unit = np.zeros((n, len(cols)), dtype=a.dtype, order="F")
+        unit[rows, cols] = 1.0
+        b = w @ lu.solve(unit)
+        bt = lu.solve(w[start:stop].toarray().T.astype(a.dtype, copy=False), trans="T")
+
+        tr1 += b[rows, cols].sum()
+        tr2 += np.einsum("ij,ij->", b, bt)
+        tr3 += np.einsum("ij,ij->", b, b)
+    return tr1, tr2, tr3
+
+
 def spisfinite(a):
     """
     Determine whether an array has nan or inf values

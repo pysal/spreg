@@ -24,7 +24,7 @@ try:
     minimize_scalar_available = True
 except ImportError:
     minimize_scalar_available = False
-from .sputils import spdot, spfill_diagonal, spinv
+from .sputils import spdot, _spatial_filter_traces
 from libpysal import weights
 
 __all__ = ["ML_Error"]
@@ -255,17 +255,7 @@ class BaseML_Error(RegressionPropsY, RegressionPropsVM, REGI.Regimes_Frame):
 
         # variance-covariance matrix lambda, sigma
 
-        a = -self.lam * W
-        spfill_diagonal(a, 1.0)
-        ai = spinv(a)
-        wai = spdot(W, ai)
-        tr1 = wai.diagonal().sum()
-
-        wai2 = spdot(wai, wai)
-        tr2 = wai2.diagonal().sum()
-
-        waiTwai = spdot(wai.T, wai)
-        tr3 = waiTwai.diagonal().sum()
+        tr1, tr2, tr3 = _spatial_filter_traces(W, self.lam)
 
         v1 = np.vstack((tr2 + tr3, tr1 / self.sig2))
         v2 = np.vstack((tr1 / self.sig2, self.n / (2.0 * self.sig2 ** 2)))
