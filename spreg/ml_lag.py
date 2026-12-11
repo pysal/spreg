@@ -12,7 +12,7 @@ import numpy.linalg as la
 from scipy import sparse as sp
 from scipy.sparse.linalg import splu as SuperLU
 from .utils import RegressionPropsY, RegressionPropsVM, inverse_prod, set_warn, get_lags
-from .sputils import spdot, spfill_diagonal, spinv
+from .sputils import spdot, spfill_diagonal, _spatial_filter_traces
 from . import diagnostics as DIAG
 from . import user_output as USER
 import pandas as pd
@@ -283,19 +283,7 @@ class BaseML_Lag(RegressionPropsY, RegressionPropsVM):
         self.sig2 = self.sig2n  # no allowance for division by n-k
 
         # information matrix
-        # if w should be kept sparse, how can we do the following:
-        a = -self.rho * W
-        spfill_diagonal(a, 1.0)
-        ai = spinv(a)
-        wai = spdot(W, ai)
-        tr1 = wai.diagonal().sum()  # same for sparse and dense
-
-        wai2 = spdot(wai, wai)
-        tr2 = wai2.diagonal().sum()
-
-        waiTwai = spdot(wai.T, wai)
-        tr3 = waiTwai.diagonal().sum()
-        ### to here
+        tr1, tr2, tr3 = _spatial_filter_traces(W, self.rho)
 
         wpredy = weights.lag_spatial(w, self.predy_e)
         wpyTwpy = spdot(wpredy.T, wpredy)
