@@ -3,7 +3,9 @@ Unittests for spreg.error_sp_hom module
 
 """
 import unittest
+import warnings
 import libpysal
+from scipy import sparse
 from spreg import error_sp_hom as HOM
 import numpy as np
 from libpysal.common import RTOL
@@ -125,6 +127,52 @@ class GM_Error_Hom_Tester(unittest.TestCase):
             ]
         )
         np.testing.assert_allclose(reg.xtx, xtx, RTOL)
+
+    def test_no_scipy_sparse_deprecation_warning(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            reg = HOM.GM_Error_Hom(self.y, self.X, self.w, A1="hom_sc")
+
+        dep_warnings = [
+            w for w in caught if issubclass(w.category, DeprecationWarning)
+        ]
+        assert dep_warnings == []
+
+        w_sp = self.w.sparse
+        wA1 = HOM.get_A1_hom(w_sp)
+        wA2 = HOM.get_A2_hom(w_sp)
+        reg_combo = HOM.GM_Combo_Hom(self.y, self.X, w=self.w, A1="hom_sc")
+        z_dense = HOM.get_spFilter(w_sp, reg_combo.betas[-1, 0], reg_combo.z)
+
+        with warnings.catch_warnings(record=True) as caught_sparse:
+            warnings.simplefilter("always")
+            out_dense = HOM.get_vc_hom(
+                w_sp, wA1, wA2, reg_combo, reg_combo.betas[-1, 0], z_dense
+            )
+            out_csr = HOM.get_vc_hom(
+                w_sp,
+                wA1,
+                wA2,
+                reg_combo,
+                reg_combo.betas[-1, 0],
+                sparse.csr_matrix(z_dense),
+            )
+            out_csc = HOM.get_vc_hom(
+                w_sp,
+                wA1,
+                wA2,
+                reg_combo,
+                reg_combo.betas[-1, 0],
+                sparse.csc_matrix(z_dense),
+            )
+
+        dep_warnings_sparse = [
+            w for w in caught_sparse if issubclass(w.category, DeprecationWarning)
+        ]
+        assert dep_warnings_sparse == []
+        for a, b, c in zip(out_dense, out_csr, out_csc):
+            np.testing.assert_allclose(a, b, rtol=RTOL)
+            np.testing.assert_allclose(a, c, rtol=RTOL)
 
 
 class BaseGM_Endog_Error_Hom_Tester(unittest.TestCase):

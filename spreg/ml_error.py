@@ -187,7 +187,7 @@ class BaseML_Error(RegressionPropsY, RegressionPropsVM, REGI.Regimes_Frame):
                     bounds=(-1.0, 1.0),
                     args=(self.n, self.y, ylag, self.x, xlag, W),
                     method="bounded",
-                    tol=epsilon,
+                    options={"xatol": epsilon},
                 )
             elif methodML == "LU":
                 I = sp.identity(w.n, format='csc')
@@ -217,7 +217,7 @@ class BaseML_Error(RegressionPropsY, RegressionPropsVM, REGI.Regimes_Frame):
                     bounds=(-1.0, 1.0),
                     args=(self.n, self.y, ylag, self.x, xlag, evals),
                     method="bounded",
-                    tol=epsilon,
+                    options={"xatol": epsilon},
                 )
         else:
             raise Exception("{0} is an unsupported method".format(method))
