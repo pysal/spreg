@@ -1600,11 +1600,7 @@ def get_vc_hom(w, wA1, wA2, reg, lambdapar, z_s=None, for_omegaOLS=False):
         x_s = get_spFilter(w, lambdapar, reg.x)
         p = la.inv(spdot(x_s.T, x_s) / n)
 
-    if (
-        issubclass(type(z_s), np.ndarray)
-        or issubclass(type(z_s), SP.csr.csr_matrix)
-        or issubclass(type(z_s), SP.csc.csc_matrix)
-    ):
+    if isinstance(z_s, (np.ndarray, SP.csr_matrix, SP.csc_matrix)):
         alpha1 = (-2 / n) * spdot(z_s.T, wA1 @ u_s)
         alpha2 = (-2 / n) * spdot(z_s.T, wA2 @ u_s)
 

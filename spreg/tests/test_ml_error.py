@@ -1,4 +1,5 @@
 import unittest
+import warnings
 import libpysal
 import numpy as np
 from scipy import sparse
@@ -7,7 +8,6 @@ from libpysal.common import RTOL, ATOL
 from warnings import filterwarnings
 
 filterwarnings("ignore", category=sparse.SparseEfficiencyWarning)
-filterwarnings("ignore", message="^Method 'bounded' does not support")
 
 
 class TestMLError(unittest.TestCase):
@@ -149,6 +149,27 @@ class TestMLError(unittest.TestCase):
         np.testing.assert_allclose(reg.aic, aic, RTOL)
         schwarz = 1783.946242
         np.testing.assert_allclose(reg.schwarz, schwarz, RTOL)
+
+    def test_no_bounded_tol_runtime_warning(self):
+        for method in ("FULL", "ORD", "LU"):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                ML_Error(
+                    self.y,
+                    self.x,
+                    w=self.w,
+                    name_y=self.y_name,
+                    name_x=self.x_names,
+                    name_w=self.w_name,
+                    method=method,
+                )
+            bounded_warnings = [
+                w
+                for w in caught
+                if issubclass(w.category, RuntimeWarning)
+                and "Method 'bounded' does not support" in str(w.message)
+            ]
+            assert bounded_warnings == [], f"Unexpected warning for method={method}"
 
 
 if __name__ == "__main__":
