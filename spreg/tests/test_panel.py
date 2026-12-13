@@ -4,6 +4,17 @@ import libpysal
 import geopandas as gpd
 from spreg import panel as PANEL
 
+
+class TestWidePanelInput(unittest.TestCase):
+    def test_rejects_incomplete_covariate_in_wide_panel(self):
+        w = libpysal.weights.lat2W(2, 2)
+        y = np.array([[4, 5], [3, 8], [7, 2], [6, 9]])
+        x = np.array([[1, 2, 9], [2, 4, 7], [4, 3, 2], [5, 6, 8]])
+
+        with self.assertRaisesRegex(ValueError, "multiple of 2 periods"):
+            PANEL.PooledOLS(y, x, w=w)
+
+
 class TestPanel(unittest.TestCase):
     def setUp(self):
         libpysal.examples.load_example("NCOVR")

@@ -139,7 +139,13 @@ def check_panel(y, x, w, name_y, name_x):
             "to k2, etc."
         )
         N, T = y.shape[0], y.shape[1]
-        k = x.shape[1] // T
+        k, remainder = divmod(x.shape[1], T)
+        if remainder:
+            raise ValueError(
+                f"Wide-panel x has {x.shape[1]} columns. The column count must be "
+                f"a multiple of {T} periods, with one column per period for each "
+                "covariate."
+            )
         bigy = y.reshape((y.size, 1), order="F")
         bigx = x[:, 0:T].reshape((N * T, 1), order="F")
         for i in range(1, k):
