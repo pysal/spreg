@@ -183,18 +183,18 @@ def probit_ape(regprob):
     if regprob.scalem == "xmean":
         xmb = regprob.xmean.T @ regprob.betas
         scale = stats.norm.pdf(xmb)
-            
+        scale_grad = -xmb * scale * regprob.xmean.T
     elif regprob.scalem == "phimean":
-        scale = np.mean(regprob.phiy,axis=0)
+        scale = np.mean(regprob.phiy, axis=0)
+        # Average the derivatives of phi(x_i @ beta) over observations.
+        scale_grad = -(regprob.xb * regprob.phiy).T @ regprob.x / regprob.n
 
     # average partial effects (no constant)
     slopes = (regprob.betas[1:,0] * scale).reshape(-1,1)
 
-    # variance of partial effects
-    xmb = regprob.xmean.T @ regprob.betas
-    bxt = regprob.betas @ regprob.xmean.T
-    dfdb = np.eye(regprob.k) - xmb * bxt
-    slopes_vm = (scale ** 2) * ((dfdb @ regprob.vm) @ dfdb.T)
+    # Delta method for beta * scale(beta).
+    dfdb = scale * np.eye(regprob.k) + regprob.betas @ scale_grad
+    slopes_vm = dfdb @ regprob.vm @ dfdb.T
 
     # standard errors
     slopes_std_err = np.sqrt(slopes_vm[1:,1:].diagonal()).reshape(-1,1)
