@@ -53,6 +53,16 @@ class TestProbit(unittest.TestCase):
         self.w = libpysal.weights.Rook.from_shapefile(libpysal.examples.get_path("columbus.shp"))
         self.w.transform = 'r'
 
+    def test_lr_one_predictor(self):
+        # Two groups with 2/10 and 7/10 positive outcomes.
+        x = np.repeat([0.0, 1.0], 10).reshape(-1, 1)
+        y = np.repeat([1.0, 0.0, 1.0, 0.0], [2, 8, 7, 3]).reshape(-1, 1)
+        reg = PB.Probit(y, x)
+
+        self.assertEqual(reg.LRtest["df"], 1)
+        np.testing.assert_allclose(reg.LRtest["p-value"], 0.02132275508, rtol=1e-6)
+        self.assertEqual(reg.LR[1], reg.LRtest["p-value"])
+
     def test_model(self):
         reg = PB.Probit(self.y, self.X, w=self.w, spat_diag=True)
         betas = np.array([[ 3.35381078], [-0.1996531 ], [-0.02951371]])
@@ -83,6 +93,8 @@ class TestProbit(unittest.TestCase):
         np.testing.assert_allclose(reg.slopes_vm,slopes_vm,RTOL)
         LR = 25.317683245671716
         np.testing.assert_allclose(reg.LR[0],LR,RTOL)
+        self.assertEqual(reg.LRtest["df"], 2)
+        np.testing.assert_allclose(reg.LR[1], np.exp(-LR / 2), rtol=RTOL)
         Pinkse_error = 2.9632385352516728
         np.testing.assert_allclose(reg.Pinkse_error[0],Pinkse_error,RTOL)
         KP_error = 1.6509224700582124
