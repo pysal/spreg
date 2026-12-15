@@ -79,7 +79,8 @@ class TestProbit(unittest.TestCase):
         np.testing.assert_allclose(reg.scale,scale,RTOL)
         slopes = np.array([[-0.04653776], [-0.00687944]])
         np.testing.assert_allclose(reg.slopes,slopes,RTOL)
-        slopes_vm = np.array([[  1.77101993e-04,  -1.65021168e-05], [ -1.65021168e-05,   1.60575016e-05]])
+        slopes_vm = np.array([[1.03475149e-04, -2.94926054e-05],
+                              [-2.94926054e-05, 1.38257745e-05]])
         np.testing.assert_allclose(reg.slopes_vm,slopes_vm,RTOL)
         LR = 25.317683245671716
         np.testing.assert_allclose(reg.LR[0],LR,RTOL)
@@ -90,5 +91,26 @@ class TestProbit(unittest.TestCase):
         PS_error = 2.3732463777623511
         np.testing.assert_allclose(reg.PS_error[0],PS_error,RTOL)
         
+    def test_marginal_effects_covariance(self):
+        from scipy.stats import norm
+
+        for mode in ("phimean", "xmean"):
+            with self.subTest(scalem=mode):
+                reg = PB.Probit(self.y, self.X, scalem=mode)
+                x = reg.x if mode == "phimean" else reg.xmean.T
+
+                def effects(beta):
+                    return beta[1:] * norm.pdf(x @ beta).mean()
+
+                # Differentiate the reported effects numerically, including the intercept.
+                b = reg.betas.ravel()
+                h = 1e-6
+                jac = np.column_stack([
+                    (effects(b + d) - effects(b - d)) / (2 * h)
+                    for d in h * np.eye(reg.k)
+                ])
+                expected = jac @ reg.vm @ jac.T
+                np.testing.assert_allclose(reg.slopes_vm, expected, rtol=1e-6)
+
 if __name__ == '__main__':
     unittest.main()
