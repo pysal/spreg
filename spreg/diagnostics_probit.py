@@ -135,9 +135,9 @@ def probit_lrtest(regprob):
     likratio["L0"] = L0
     LR = -2.0 * (L0 - regprob.logl)
     likratio["likr"] = LR
-    likratio["df"] = regprob.k
-    pval = stats.chisqprob(LR, regprob.k)
-    likratio["p-value"] = pval
+    # The null model also estimates an intercept, so only the slopes are tested.
+    likratio["df"] = regprob.k - 1
+    likratio["p-value"] = stats.chi2.sf(LR, likratio["df"])
 
     return likratio
 
