@@ -6,6 +6,7 @@ __author__ = "Wei Kang weikang9009@gmail.com, \
               Pedro Amaral pedroamaral@cedeplar.ufmg.br, \
               Pablo Estrada pabloestradace@gmail.com"
 
+import warnings
 import numpy as np
 import numpy.linalg as la
 import pandas as pd
@@ -201,7 +202,8 @@ def panel_Hausman(panel_fe, panel_re, sp_lag=True):
     panel_re     : panel_re
                    Instance from a random effects panel spatial regression
     sp_lag       : boolean
-                   if True, calculate Hausman test for spatial lag model.
+                   Only used with spatial lag models. If True (default),
+                   compare beta and rho; if False, compare only beta.
 
     Returns
     -------
@@ -210,17 +212,70 @@ def panel_Hausman(panel_fe, panel_re, sp_lag=True):
     """
     if hasattr(panel_fe, "rho") & hasattr(panel_re, "rho"):
         d = panel_fe.betas - panel_re.betas[1:-1]
+        # rho is not orthogonal to sigma2 (and phi), so take the (beta, rho)
+        # block of the full inverse information matrix, not varb
+        var_fe = panel_fe.vm
+        var_re = panel_re.vm[1:-1, 1:-1]
+        if not sp_lag:
+            d, var_fe, var_re = d[:-1], var_fe[:-1, :-1], var_re[:-1, :-1]
     elif hasattr(panel_fe, "lam") & hasattr(panel_re, "lam"):
         d = panel_fe.betas[0:-1] - panel_re.betas[1:-2]
+        # beta is orthogonal to lambda and sigma2, so varb is already marginal
+        var_fe = panel_fe.varb
+        var_re = panel_re.varb[1:, 1:]
     else:
         raise Exception("Only same spatial interaction allowed")
 
-    # H = d' [Var(b_FE) - Var(b_RE)]^{-1} d, with df = number of compared coefficients
-    vard = panel_fe.varb - panel_re.varb[1:, 1:]
-    vardi = la.inv(vard)
-    h = spdot(d.T, spdot(vardi, d))
+    h, pval, warn = _hausman_stat(d, var_fe, var_re)
+    if warn is not None:
+        warnings.warn(warn, stacklevel=2)
+    return (h, pval)
+
+
+def _hausman_stat(d, var_fe, var_re):
+    """
+    Hausman statistic H = d' [Var(b_FE) - Var(b_RE)]^{-1} d, with df equal to
+    the number of compared coefficients.
+
+    The difference of the covariances is positive semidefinite only
+    asymptotically (Hausman 1978), so it is checked here. The difference is
+    taken as singular when its smallest eigenvalue is within tol of zero, and
+    as not positive definite when it is below -tol, with tol = 1e-10 times the
+    largest eigenvalue of Var(b_FE).
+
+    Returns
+    -------
+    h, pval, warn : the statistic, its p-value and a warning message, which
+                    is None when the difference is positive definite. When
+                    the difference is singular, h and pval are NaN.
+    """
+    singular = (
+        np.nan,
+        np.nan,
+        "Var(b_FE) - Var(b_RE) is singular, so the Hausman test could not "
+        "be computed.",
+    )
+    vard = var_fe - var_re
+    # a difference that is singular up to round-off can still be inverted,
+    # and gives a huge h, so the check needs a tolerance
+    tol = 1e-10 * la.eigvalsh(var_fe).max()
+    min_eig = la.eigvalsh((vard + vard.T) / 2).min()
+    if abs(min_eig) <= tol:
+        return singular
+    try:
+        h = (d.T @ la.solve(vard, d)).item()
+    except la.LinAlgError:
+        return singular
     pval = chisqprob(h, d.shape[0])
-    return (h[0][0], pval[0][0])
+    warn = None
+    # an indefinite difference can still give a positive h, so check the
+    # smallest eigenvalue rather than the sign of h
+    if min_eig < -tol:
+        warn = (
+            "Var(b_FE) - Var(b_RE) is not positive definite, so the Hausman "
+            "statistic is not reliable."
+        )
+    return h, pval, warn
 
 def BSK_tests(reg, w, which="all", GM_BSK=False):
     """
