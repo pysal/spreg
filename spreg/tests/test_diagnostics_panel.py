@@ -33,7 +33,7 @@ class Test_Panel_Hausman_Checks(unittest.TestCase):
             warnings.simplefilter("error")
             h, p = panel_Hausman(fe, re)
         # d' diag(0.5, 0.5)^-1 d = 2 * (1 + 0.25)
-        np.testing.assert_allclose(h, 2.5)
+        np.testing.assert_allclose([h, p], [2.5, stats.chi2.sf(2.5, 2)])
 
     def test_beta_only(self):
         fe, re = _lag_models(np.diag([1.0, 1.0]), np.diag([0.5, 0.5]))
@@ -46,7 +46,7 @@ class Test_Panel_Hausman_Checks(unittest.TestCase):
         fe, re = _lag_models(np.diag([1.0, 0.5]), np.diag([0.5, 1.0]))
         with self.assertWarnsRegex(UserWarning, "not positive definite"):
             h, p = panel_Hausman(fe, re)
-        np.testing.assert_allclose(h, 1.5)
+        np.testing.assert_allclose([h, p], [1.5, stats.chi2.sf(1.5, 2)])
 
     def test_singular(self):
         fe, re = _lag_models(np.diag([1.0, 1.0]), np.diag([1.0, 1.0]))
