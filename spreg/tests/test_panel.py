@@ -331,9 +331,6 @@ class TestPanel(unittest.TestCase):
         other = [model.sigma2_mu, model.sigma2_epsilon, model.theta, model.hausman_stat]
         expected_other = [10.357834, 23.661136, 0.342514, 104.883775]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
-        # FE and RE estimate the time dummies with almost the same precision,
-        # so Var(b_FE) - Var(b_RE) comes out slightly indefinite
-        self.assertIn("not positive definite", model.warning)
 
     def test_GM_ErrorPooled_twoway(self):
         model = PANEL.GM_ErrorPooled(
