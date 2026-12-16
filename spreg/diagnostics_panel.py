@@ -238,7 +238,10 @@ def _hausman_stat(d, var_fe, var_re):
     the number of compared coefficients.
 
     The difference of the covariances is positive semidefinite only
-    asymptotically (Hausman 1978), so it is checked here.
+    asymptotically (Hausman 1978), so it is checked here. The difference is
+    taken as singular when its smallest eigenvalue is within tol of zero, and
+    as not positive definite when it is below -tol, with tol = 1e-10 times the
+    largest eigenvalue of Var(b_FE).
 
     Returns
     -------
@@ -246,21 +249,28 @@ def _hausman_stat(d, var_fe, var_re):
                     is None when the difference is positive definite. When
                     the difference is singular, h and pval are NaN.
     """
+    singular = (
+        np.nan,
+        np.nan,
+        "Var(b_FE) - Var(b_RE) is singular, so the Hausman test could not "
+        "be computed.",
+    )
     vard = var_fe - var_re
+    # a difference that is singular up to round-off can still be inverted,
+    # and gives a huge h, so the check needs a tolerance
+    tol = 1e-10 * la.eigvalsh(var_fe).max()
+    min_eig = la.eigvalsh((vard + vard.T) / 2).min()
+    if abs(min_eig) <= tol:
+        return singular
     try:
         h = (d.T @ la.solve(vard, d)).item()
     except la.LinAlgError:
-        return (
-            np.nan,
-            np.nan,
-            "Var(b_FE) - Var(b_RE) is singular, so the Hausman test could not "
-            "be computed.",
-        )
+        return singular
     pval = chisqprob(h, d.shape[0])
     warn = None
     # an indefinite difference can still give a positive h, so check the
     # smallest eigenvalue rather than the sign of h
-    if la.eigvalsh((vard + vard.T) / 2).min() <= 0:
+    if min_eig < -tol:
         warn = (
             "Var(b_FE) - Var(b_RE) is not positive definite, so the Hausman "
             "statistic is not reliable."

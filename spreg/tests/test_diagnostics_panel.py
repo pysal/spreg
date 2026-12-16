@@ -54,6 +54,14 @@ class Test_Panel_Hausman_Checks(unittest.TestCase):
             h, p = panel_Hausman(fe, re)
         self.assertTrue(np.isnan(h) and np.isnan(p))
 
+    def test_near_singular(self):
+        # the difference has rank one up to round-off, so la.solve does not
+        # fail, but it gave a huge h with p = 0
+        fe, re = _lag_models(np.outer([0.1, 0.3], [0.1, 0.3]), np.zeros((2, 2)))
+        with self.assertWarnsRegex(UserWarning, "singular"):
+            h, p = panel_Hausman(fe, re)
+        self.assertTrue(np.isnan(h) and np.isnan(p))
+
 
 class Test_Panel_Diagnostics(unittest.TestCase):
     def setUp(self):
