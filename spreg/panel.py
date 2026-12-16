@@ -1613,7 +1613,9 @@ class BaseML_ErrorFE(RegressionPropsY, RegressionPropsVM):
         ylag = spdot(Wsp_nt, self.y)
         xlag = spdot(Wsp_nt, self.x)
 
-        # concentrated Log Likelihood
+        # sig2, logll and the information matrix use the N(T-1) observations
+        # left after demeaning (Lee and Yu 2010); lambda and beta don't change
+        NT1 = N * (self.t - 1)
         I = sps.identity(N)
         res = minimize_scalar(
             self.err_c_loglik_sp,
@@ -1625,11 +1627,6 @@ class BaseML_ErrorFE(RegressionPropsY, RegressionPropsVM):
         )
         self.lam = res.x
 
-        ln2pi = np.log(2.0 * np.pi)
-        self.logll = (-res.fun - NT / 2.0 * ln2pi - NT / 2.0)
-
-        self.logll += (NT/2.0)*np.log(NT)
-        
         ys = self.y - self.lam * ylag
         xs = self.x - self.lam * xlag
         xsxs = spdot(xs.T, xs)
@@ -1643,7 +1640,11 @@ class BaseML_ErrorFE(RegressionPropsY, RegressionPropsVM):
         self.predy = self.y - self.u
 
         self.e_filtered = self.u - self.lam * spdot(Wsp_nt, self.u)
-        self.sig2 = spdot(self.e_filtered.T, self.e_filtered) / NT
+        self.sig2 = spdot(self.e_filtered.T, self.e_filtered) / NT1
+        lu = sps.linalg.splu((I - self.lam * Wsp).tocsc())
+        lndet = np.log(np.abs(lu.U.diagonal())).sum()
+        ln2pis = np.log(2.0 * np.pi * self.sig2.item())
+        self.logll = -NT1 / 2.0 * (ln2pis + 1.0) + (self.t - 1) * lndet
 
         varb = self.sig2 * xsxsi
 
@@ -1659,9 +1660,9 @@ class BaseML_ErrorFE(RegressionPropsY, RegressionPropsVM):
         waiTwai = spdot(wai.T, wai)
         tr3 = waiTwai.diagonal().sum()
 
-        v1 = np.vstack((self.t * (tr2 + tr3), self.t * tr1 / self.sig2))
+        v1 = np.vstack(((self.t - 1) * (tr2 + tr3), (self.t - 1) * tr1 / self.sig2))
         v2 = np.vstack(
-            (self.t * tr1 / self.sig2, NT / (2.0 * self.sig2 ** 2))
+            ((self.t - 1) * tr1 / self.sig2, NT1 / (2.0 * self.sig2 ** 2))
         )
 
         v = np.hstack((v1, v2))
@@ -1804,6 +1805,16 @@ class ML_ErrorFE(BaseML_ErrorFE):
                    nx1 array of the individual fixed effects
     fixed_effects: array
                    alias for mu_i (same object)
+
+    Notes
+    -----
+    ``sig2``, ``vm`` and ``logll`` use the n(t-1) degrees of freedom left
+    after demeaning, as in the transformation approach of :cite:`LeeYu2010`.
+    Up to version 1.9.2 they used nt, which with t fixed underestimates
+    sigma2 by a factor (t-1)/t and the standard errors by sqrt((t-1)/t).
+    The estimates of beta and lambda do not change. With ``time_effects=True``
+    only the individual effects are accounted for, so the inference on lambda
+    needs a large n.
 
     Examples
     --------
@@ -2312,6 +2323,9 @@ class BaseML_LagFE(RegressionPropsY, RegressionPropsVM):
         e0 = self.y - spdot(self.x, b0)
         e1 = ylag - spdot(self.x, b1)
 
+        # sig2, logll and the information matrix use the N(T-1) observations
+        # left after demeaning (Lee and Yu 2010); rho and beta don't change
+        NT1 = N * (self.t - 1)
         I = sps.identity(N)
         res = minimize_scalar(
             self.lag_c_loglik_sp,
@@ -2322,10 +2336,6 @@ class BaseML_LagFE(RegressionPropsY, RegressionPropsVM):
             options={"xatol": epsilon},
         )
         self.rho = res.x[0][0]
-
-        ln2pi = np.log(2.0 * np.pi)
-        llik = -res.fun - NT / 2.0 * ln2pi - NT / 2.0
-        self.logll = llik[0][0]
 
         b = b0 - self.rho * b1
         self.betas = np.vstack((b, self.rho))  # rho added as last coefficient
@@ -2340,7 +2350,11 @@ class BaseML_LagFE(RegressionPropsY, RegressionPropsVM):
         self.e_pred = self.y - self.predy_e
 
         self._cache = {}
-        self.sig2 = spdot(self.u.T, self.u) / NT
+        self.sig2 = spdot(self.u.T, self.u) / NT1
+        lu = sps.linalg.splu((I - self.rho * Wsp).tocsc())
+        lndet = np.log(np.abs(lu.U.diagonal())).sum()
+        ln2pis = np.log(2.0 * np.pi * self.sig2.item())
+        self.logll = -NT1 / 2.0 * (ln2pis + 1.0) + (self.t - 1) * lndet
 
         a = -self.rho * W
         spfill_diagonal(a, 1.0)
@@ -2367,15 +2381,15 @@ class BaseML_LagFE(RegressionPropsY, RegressionPropsVM):
         v2 = np.vstack(
             (
                 xTwpy / self.sig2,
-                self.t * (tr2 + tr3) + wpyTwpy / self.sig2,
-                self.t * tr1 / self.sig2,
+                (self.t - 1) * (tr2 + tr3) + wpyTwpy / self.sig2,
+                (self.t - 1) * tr1 / self.sig2,
             )
         )
         v3 = np.vstack(
             (
                 np.zeros((self.k, 1)),
-                self.t * tr1 / self.sig2,
-                NT / (2.0 * self.sig2 ** 2),
+                (self.t - 1) * tr1 / self.sig2,
+                NT1 / (2.0 * self.sig2 ** 2),
             )
         )
 
@@ -2518,6 +2532,16 @@ class ML_LagFE(BaseML_LagFE):
     fixed_effects: array
                    alias for mu_i (same object)
                    
+    Notes
+    -----
+    ``sig2``, ``vm`` and ``logll`` use the n(t-1) degrees of freedom left
+    after demeaning, as in the transformation approach of :cite:`LeeYu2010`.
+    Up to version 1.9.2 they used nt, which with t fixed underestimates
+    sigma2 by a factor (t-1)/t and the standard errors by sqrt((t-1)/t).
+    The estimates of beta and rho do not change. With ``time_effects=True``
+    only the individual effects are accounted for, so the inference on rho
+    needs a large n.
+
     Examples
     --------
 

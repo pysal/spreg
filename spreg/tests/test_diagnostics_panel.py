@@ -5,6 +5,7 @@ import libpysal
 import numpy as np
 from scipy import stats
 import geopandas as gpd
+from spreg.panel import ML_ErrorFE, ML_ErrorRE
 from spreg.diagnostics_panel import panel_LMlag, panel_LMerror, panel_rLMlag
 from spreg.diagnostics_panel import panel_rLMerror, panel_Hausman
 from spreg.panel_fe import Panel_FE_Lag
@@ -94,22 +95,28 @@ class Test_Panel_Diagnostics(unittest.TestCase):
 
     def test_Hausman(self):
         fe_lag = Panel_FE_Lag(self.y, self.x, self.w)
-#        fe_error = Panel_FE_Error(self.y, self.x, self.w)
         re_lag = Panel_RE_Lag(self.y, self.x, self.w)
-#        re_error = Panel_RE_Error(self.y, self.x, self.w)
         Hlag = panel_Hausman(fe_lag, re_lag)
         exp = np.array([67.41108183738245, 1.5292559082982917e-14])
         np.testing.assert_allclose(Hlag, exp, RTOL)
-#        Herror = panel_Hausman(fe_error, re_error)
-#        exp = np.array([-84.38351088621853, 1.0])
-#        np.testing.assert_allclose(Herror, exp, RTOL)
 
     def test_Hausman_ML_lag(self):
         fe_lag = ML_LagFE(self.y, self.x, self.w)
         re_lag = ML_LagRE(self.y, self.x, self.w)
-        Hlag = panel_Hausman(fe_lag, re_lag)
-        exp = np.array([67.40993815016137, 1.530118042531614e-14])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            Hlag = panel_Hausman(fe_lag, re_lag)
+        exp = np.array([40.996658375451645, 6.549882805296068e-09])
         np.testing.assert_allclose(Hlag, exp, RTOL)
+
+    def test_Hausman_ML_error(self):
+        fe_error = ML_ErrorFE(self.y, self.x, self.w)
+        re_error = ML_ErrorRE(self.y, self.x, self.w)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            Herror = panel_Hausman(fe_error, re_error)
+        exp = np.array([51.77944603603044, 5.704743934535773e-12])
+        np.testing.assert_allclose(Herror, exp, RTOL)
 
 
 if __name__ == "__main__":

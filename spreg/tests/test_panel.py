@@ -2,6 +2,8 @@ import unittest
 import numpy as np
 import libpysal
 import geopandas as gpd
+from scipy.linalg import block_diag, null_space
+from scipy.optimize import minimize_scalar
 from spreg import panel as PANEL
 
 class TestPanel(unittest.TestCase):
@@ -139,11 +141,11 @@ class TestPanel(unittest.TestCase):
         expected_betas = np.array([[ 0.608666, -7.681225,  0.195777]])
         np.testing.assert_allclose(model.betas.T, expected_betas, atol=1e-4)
         
-        expected_vm = np.array([1.326184e-01, 1.185208e+00, 8.840893e-04])
+        expected_vm = np.array([1.989277e-01, 1.777812e+00, 1.326134e-03])
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-4)
 
         other = [model.aic, model.schwarz, model.logll, model.mean_mu_i]
-        expected_other = [ 1.322017e+04,  1.323171e+04, -6.608084e+03,  1.274255e+01]
+        expected_other = [9454.602426, 9466.141184, -4725.301213, 12.742549]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
 
     def test_ML_ErrorRE(self):
@@ -202,11 +204,11 @@ class TestPanel(unittest.TestCase):
         expected_betas = np.array([[ 0.523981, -7.080709,  0.193008]])
         np.testing.assert_allclose(model.betas.T, expected_betas, atol=1e-4)
         
-        expected_vm = np.array([1.174713e-01, 1.018971e+00, 8.582922e-04])
+        expected_vm = np.array([1.762069e-01, 1.528457e+00, 1.287438e-03])
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-4)
 
         other = [model.aic, model.schwarz, model.logll, model.mean_mu_i]
-        expected_other = [ 1.322196e+04,  1.323927e+04, -6.607981e+03,  1.074278e+01]
+        expected_other = [9456.464831, 9473.772967, -4725.232415, 10.742778]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
 
         multipliers = [1.     , 0.23917, 1.23917]
@@ -215,6 +217,74 @@ class TestPanel(unittest.TestCase):
         impact_out = model.summary[-135:-85] #Check actual impact output lines
         expected_impact_out = "PS        -7.0807         -1.6935         -8.7742"
         self.assertIn(expected_impact_out, impact_out)
+
+    def test_ML_FE_transformation_approach(self):
+        # sig2, logll and the information matrix must be those of the
+        # n(t-1) observations (F' kron I_n) y, where F is orthonormal and
+        # orthogonal to a vector of ones (Lee and Yu 2010). beta and the
+        # spatial parameter must still maximize the direct likelihood (nt
+        # observations, used up to 1.9.2), so they don't change.
+        rng = np.random.default_rng(218)
+        n, t = 12, 4
+        w = libpysal.weights.lat2W(3, 4)
+        w.transform = "r"
+        W, In = w.full()[0], np.eye(n)
+        x = rng.normal(size=(n * t, 2))
+        e = np.tile(rng.normal(size=n), t) + rng.normal(size=n * t)
+        y = np.linalg.solve(np.kron(np.eye(t), In - 0.3 * W), x @ [0.8, -0.4] + e)
+        y = y[:, None]
+        Q = np.kron(null_space(np.ones((1, t))).T, In)
+        D = np.kron(np.eye(t) - 1 / t, In)
+
+        def fit(par, yy, xx, periods, error):
+            a = np.kron(np.eye(periods), In - par * W)
+            yy, xx = a @ yy, (a @ xx if error else xx)
+            b = np.linalg.lstsq(xx, yy, rcond=None)[0]
+            r = yy - xx @ b
+            s2 = (r.T @ r).item() / len(r)
+            lndet = periods * np.linalg.slogdet(In - par * W)[1]
+            return -len(r) / 2 * (np.log(2 * np.pi * s2) + 1) + lndet, b, s2
+
+        def moments(par, error):
+            # mean and covariance of Q y
+            ainv = np.linalg.inv(np.kron(np.eye(t - 1), In - par[2] * W))
+            mean = Q @ x @ par[:2]
+            return (mean if error else ainv @ mean), par[3] * ainv @ ainv.T
+
+        def fisher(theta, error):
+            # I_ij = mu_i' C^-1 mu_j + tr(C^-1 C_i C^-1 C_j) / 2
+            prec = np.linalg.inv(moments(theta, error)[1])
+            der = []
+            for i in range(theta.size):
+                h = np.zeros(theta.size)
+                h[i] = 1e-5 * max(1.0, abs(theta[i]))
+                m1, c1 = moments(theta + h, error)
+                m0, c0 = moments(theta - h, error)
+                der.append(((m1 - m0) / (2 * h[i]), (c1 - c0) / (2 * h[i])))
+            return np.array([[a @ prec @ b + np.trace(prec @ ca @ prec @ cb) / 2
+                              for b, cb in der] for a, ca in der])
+
+        for error, model in [
+            (False, PANEL.BaseML_LagFE(y, x, w)),
+            (True, PANEL.BaseML_ErrorFE(y, x, w)),
+        ]:
+            par = minimize_scalar(
+                lambda r, err=error: -fit(r, D @ y, D @ x, t, err)[0],
+                bounds=(-0.9, 0.9), method="bounded", options={"xatol": 1e-10},
+            ).x
+            beta = fit(par, D @ y, D @ x, t, error)[1]
+            np.testing.assert_allclose(model.betas, np.vstack((beta, par)), atol=1e-6)
+
+            ll, beta, s2 = fit(model.betas[-1, 0], Q @ y, Q @ x, t - 1, error)
+            np.testing.assert_allclose(
+                [model.sig2.item(), model.logll], [s2, ll], rtol=1e-10
+            )
+
+            theta = np.r_[model.betas.ravel(), model.sig2.item()]
+            vm1 = block_diag(model.varb, model.vm1) if error else model.vm1
+            np.testing.assert_allclose(
+                np.linalg.inv(vm1), fisher(theta, error), rtol=1e-6, atol=1e-6
+            )
 
     def test_ML_LagRE(self):
         model = PANEL.ML_LagRE(
@@ -389,11 +459,11 @@ class TestPanel(unittest.TestCase):
         )
         np.testing.assert_allclose(model.betas.T, expected_betas, atol=1e-4)
         expected_vm = np.array(
-            [1.368967e-01, 1.174591e+00, 5.896025e-02, 6.106609e-02, 8.940684e-04]
+            [2.053450e-01, 1.761887e+00, 8.844037e-02, 9.159914e-02, 1.341103e-03]
         )
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-4)
         other = [model.aic, model.schwarz, model.logll, model.mean_mu_i]
-        expected_other = [13214.080401, 13237.157916, -6603.040201, 13.096164]
+        expected_other = [9451.877542, 9474.955056, -4721.938771, 13.096164]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
 
     def test_ML_ErrorRE_twoway(self):
@@ -427,11 +497,11 @@ class TestPanel(unittest.TestCase):
         )
         np.testing.assert_allclose(model.betas.T, expected_betas, atol=1e-4)
         expected_vm = np.array(
-            [1.239681e-01, 1.019751e+00, 3.981681e-02, 4.176785e-02, 8.715624e-04]
+            [1.859521e-01, 1.529627e+00, 5.972521e-02, 6.265178e-02, 1.307344e-03]
         )
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-4)
         other = [model.aic, model.schwarz, model.logll, model.mean_mu_i]
-        expected_other = [13216.599418, 13245.446311, -6603.299709, 11.117378]
+        expected_other = [9454.223553, 9483.070446, -4722.111776, 11.117378]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
         multipliers = [1.0, 0.220745, 1.220745]
         np.testing.assert_allclose(
@@ -587,11 +657,11 @@ class TestPanel(unittest.TestCase):
         )
         np.testing.assert_allclose(model.betas.T, expected_betas, atol=1e-4)
         expected_vm = np.array(
-            [1.501966e-01, 1.519799e+00, 5.942544e-02, 6.644126e-02, 4.388733e-01, 3.387919e+00, 8.953020e-04]
+            [2.252950e-01, 2.279698e+00, 8.913816e-02, 9.966189e-02, 6.583099e-01, 5.081879e+00, 1.342953e-03]
         )
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-4)
         other = [model.aic, model.schwarz, model.logll, model.mean_mu_i]
-        expected_other = [13217.19551, 13251.811781, -6602.597755, 13.698298]
+        expected_other = [9455.287614, 9489.903885, -4721.643807, 13.698298]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
 
     def test_ML_ErrorRE_twoway_slx(self):
@@ -627,11 +697,11 @@ class TestPanel(unittest.TestCase):
         )
         np.testing.assert_allclose(model.betas.T, expected_betas, atol=1e-4)
         expected_vm = np.array(
-            [1.572995e-01, 1.621448e+00, 4.012282e-02, 4.506673e-02, 3.837365e-01, 3.154243e+00, 8.948976e-04]
+            [2.359493e-01, 2.432172e+00, 6.018423e-02, 6.760009e-02, 5.756048e-01, 4.731365e+00, 1.342346e-03]
         )
         np.testing.assert_allclose(model.vm.diagonal(), expected_vm, atol=1e-4)
         other = [model.aic, model.schwarz, model.logll, model.mean_mu_i]
-        expected_other = [13218.991327, 13259.376977, -6602.495663, 11.262956]
+        expected_other = [9457.151492, 9497.537142, -4721.575746, 11.262956]
         np.testing.assert_allclose(other, expected_other, rtol=1e-4)
         multipliers = [1.0, 0.224767, 1.224767]
         np.testing.assert_allclose(
