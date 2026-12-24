@@ -103,6 +103,14 @@ class TestBreuschPagan(unittest.TestCase):
         np.testing.assert_allclose(obs["bp"], exp["bp"])
         np.testing.assert_allclose(obs["pvalue"], exp["pvalue"])
 
+    def test_breusch_pagan_z(self):
+        # same variables as the default, passed explicitly
+        obs = diagnostics.breusch_pagan(reg, z=reg.x**2)
+        exp = {"df": 2, "bp": 7.900441675960, "pvalue": 0.019250450075}
+        np.testing.assert_equal(obs["df"], exp["df"])
+        np.testing.assert_allclose(obs["bp"], exp["bp"])
+        np.testing.assert_allclose(obs["pvalue"], exp["pvalue"])
+
 
 class TestWhite(unittest.TestCase):
     def test_white(self):
@@ -116,6 +124,14 @@ class TestWhite(unittest.TestCase):
 class TestKoenkerBassett(unittest.TestCase):
     def test_koenker_bassett(self):
         obs = diagnostics.koenker_bassett(reg)
+        exp = {"df": 2, "kb": 5.694087931707, "pvalue": 0.058015563638}
+        np.testing.assert_equal(obs["df"], exp["df"])
+        np.testing.assert_allclose(obs["kb"], exp["kb"], RTOL)
+        np.testing.assert_allclose(obs["pvalue"], exp["pvalue"], RTOL)
+
+    def test_koenker_bassett_z(self):
+        # same variables as the default, passed explicitly
+        obs = diagnostics.koenker_bassett(reg, z=reg.x**2)
         exp = {"df": 2, "kb": 5.694087931707, "pvalue": 0.058015563638}
         np.testing.assert_equal(obs["df"], exp["df"])
         np.testing.assert_allclose(obs["kb"], exp["kb"], RTOL)
