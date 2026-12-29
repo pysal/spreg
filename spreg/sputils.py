@@ -300,10 +300,16 @@ def spmultiplier(w, rho, method="simple", mtol=0.00000001):
     """
     multipliers = {"ati": 1.0, "adi": 1.0, "aii": 1.0, "method": method, "warn": ''}
     multipliers["pow"] = 0
-    multipliers["ati"] = 1.0 / (1.0 - rho)
     n = w.n
+    # The average total impact is the mean row sum of (I - rho * W)^-1.
+    # It only reduces to 1 / (1 - rho) when every row of W sums to one,
+    # so compute it from the matrix for each method.
     if method == "simple":
-        pass
+        ws3 = w.to_sparse(fmt='csc')
+        row_sums = SPla.spsolve(
+            SP.identity(n, format='csc') - rho * ws3, np.ones(n)
+        )
+        multipliers["ati"] = np.float64(np.mean(row_sums))
     elif method == "full":
         wf = w.full()[0]
         id0 = np.identity(n)
@@ -311,22 +317,28 @@ def spmultiplier(w, rho, method="simple", mtol=0.00000001):
         invirw0 = np.linalg.inv(irw0)
         adii0 = np.sum(np.diag(invirw0))
         multipliers["adi"] = adii0 / n
+        multipliers["ati"] = np.float64(invirw0.sum() / n)
     elif method == "power":
-        ws3 = w.to_sparse(fmt='csr')        
+        ws3 = w.to_sparse(fmt='csr')
         rhop = rho
         ww = ws3
         pow = 1
-        adi = 1.0
+        adi = 1.0 + rho * ww.diagonal().sum() / n
+        ati = 1.0 + rho * ww.sum() / n
         adidiff = 100.00
+        atidiff = 100.00
 
-        while adidiff > mtol:
+        while max(abs(adidiff), abs(atidiff)) > mtol:
             pow = pow + 1
             ww = SP.csr_matrix.dot(ww, ws3)
             trw = ww.diagonal().sum()
             rhop = rhop * rho
             adidiff = rhop * trw / n
+            atidiff = rhop * ww.sum() / n
             adi = adi + adidiff
-        multipliers["adi"] = adi.item()
+            ati = ati + atidiff
+        multipliers["adi"] = np.float64(adi)
+        multipliers["ati"] = np.float64(ati)
         multipliers["pow"] = pow
     else:
         multipliers["warn"] = "Method '"+method+"' not supported for spatial impacts.\n"

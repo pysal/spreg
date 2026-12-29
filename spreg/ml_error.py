@@ -14,7 +14,7 @@ from .utils import RegressionPropsY, RegressionPropsVM, set_warn, get_lags
 from . import diagnostics as DIAG
 from . import user_output as USER
 from . import regimes as REGI
-from .w_utils import symmetrize
+from .w_utils import spatial_parameter_bounds, symmetrize
 import pandas as pd
 from .output import output, _nonspat_top
 
@@ -181,10 +181,11 @@ class BaseML_Error(RegressionPropsY, RegressionPropsVM, REGI.Regimes_Frame):
         if methodML in ["FULL", "LU", "ORD"]:
             if methodML == "FULL":
                 W = w.full()[0]  # need dense here
+                bounds = spatial_parameter_bounds(w)
                 res = minimize_scalar(
                     err_c_loglik,
                     0.0,
-                    bounds=(-1.0, 1.0),
+                    bounds=bounds,
                     args=(self.n, self.y, ylag, self.x, xlag, W),
                     method="bounded",
                     tol=epsilon,
@@ -192,10 +193,11 @@ class BaseML_Error(RegressionPropsY, RegressionPropsVM, REGI.Regimes_Frame):
             elif methodML == "LU":
                 I = sp.identity(w.n, format='csc')
                 Wsp = w.sparse.tocsc()  # need sparse here
+                bounds = spatial_parameter_bounds(w)
                 res = minimize_scalar(
                     err_c_loglik_sp,
                     0.0,
-                    bounds=(-1.0, 1.0),
+                    bounds=bounds,
                     args=(self.n, self.y, ylag, self.x, xlag, I, Wsp),
                     method="bounded",
                     options={'xatol': epsilon},
@@ -211,10 +213,11 @@ class BaseML_Error(RegressionPropsY, RegressionPropsVM, REGI.Regimes_Frame):
                 else:
                     W = w.full()[0]  # need dense here
                     evals = la.eigvals(W)
+                bounds = spatial_parameter_bounds(w, evals=evals)
                 res = minimize_scalar(
                     err_c_loglik_ord,
                     0.0,
-                    bounds=(-1.0, 1.0),
+                    bounds=bounds,
                     args=(self.n, self.y, ylag, self.x, xlag, evals),
                     method="bounded",
                     tol=epsilon,
