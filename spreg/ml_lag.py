@@ -17,7 +17,7 @@ from . import diagnostics as DIAG
 from . import user_output as USER
 import pandas as pd
 from .output import output, _nonspat_top, _spat_diag_out, _spat_pseudo_r2, _summary_impacts
-from .w_utils import symmetrize
+from .w_utils import spatial_parameter_bounds, symmetrize
 from libpysal import weights
 
 try:
@@ -213,10 +213,11 @@ class BaseML_Lag(RegressionPropsY, RegressionPropsVM):
         if methodML in ["FULL", "LU", "ORD"]:
             if methodML == "FULL":
                 W = w.full()[0]  # moved here
+                bounds = spatial_parameter_bounds(w)
                 res = minimize_scalar(
                     lag_c_loglik,
                     0.0,
-                    bounds=(-1.0, 1.0),
+                    bounds=bounds,
                     args=(self.n, e0, e1, W),
                     method="bounded",
                     options={'xatol': epsilon},
@@ -225,10 +226,11 @@ class BaseML_Lag(RegressionPropsY, RegressionPropsVM):
                 I = sp.identity(w.n)
                 Wsp = w.sparse  # moved here
                 W = Wsp#.tocsc()
+                bounds = spatial_parameter_bounds(w)
                 res = minimize_scalar(
                     lag_c_loglik_sp,
                     0.0,
-                    bounds=(-1.0, 1.0),
+                    bounds=bounds,
                     args=(self.n, e0, e1, I, Wsp),
                     method="bounded",
                     options={'xatol': epsilon},
@@ -243,10 +245,11 @@ class BaseML_Lag(RegressionPropsY, RegressionPropsVM):
                 else:
                     W = w.full()[0]  # moved here
                     evals = la.eigvals(W)
+                bounds = spatial_parameter_bounds(w, evals=evals)
                 res = minimize_scalar(
                     lag_c_loglik_ord,
                     0.0,
-                    bounds=(-1.0, 1.0),
+                    bounds=bounds,
                     args=(self.n, e0, e1, evals),
                     method="bounded",
                     options={'xatol': epsilon},
